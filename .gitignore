@@ -7,6 +7,8 @@ build/
 .cache/
 coverage/
 data/
+docker/data/
+docker/redis-data/
 
 # 日志
 logs/
@@ -18,6 +20,7 @@ pnpm-debug.log*
 
 # 环境变量（包含管理员密码等敏感信息）
 .env
+docker/.env
 .env.local
 .env.*.local
 

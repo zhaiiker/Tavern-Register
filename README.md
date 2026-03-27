@@ -51,12 +51,47 @@ chmod +x start.sh
 
 http://localhost:3070/
 
+Docker 启动（推荐）
+----
+如果你希望**不在宿主机安装 Node.js / npm**，可以直接用 Docker Compose 一键启动。
+
+> 说明：本仓库已提供 `docker/` 目录，进入该目录后执行 `docker compose up -d` 即可启动容器。
+
+```bash
+cd docker
+# 首次使用：在 docker/ 下准备 .env（Compose 会自动读取）
+cp ../.env.example .env
+# 然后按需编辑 docker/.env（例如端口、OAuth、邮箱、SillyTavern 地址等）
+docker compose up -d
+# 如果你改过代码或 Dockerfile，希望强制重建镜像，再用：
+# docker compose up -d --build
+```
+
+启动后访问：
+
+http://localhost:3070/
+
+数据会持久化到 `docker/data/`（Compose 已做目录挂载）。
+
+生产建议：本 Compose 内置 Redis（用于存储 session），数据持久化到 `docker/redis-data/`。
+
+停止并删除容器：
+```bash
+cd docker
+docker compose down
+```
+
 有关生产部署（systemd / pm2 / Nginx 反向代理）请参阅上文的“服务器部署”小节，其中包含 systemd 单元示例、pm2 启动方法以及 Nginx 配置片段。
 
 配置说明
 ----
 
-项目所有的可配置项均在 `.env` 文件中。首次使用请将根目录下的 `.env.example` 文件复制并重命名为 `.env`，然后根据需要修改配置。
+项目所有的可配置项均在 `.env` 文件中：
+
+- **直接在宿主机运行（npm start / start.bat / start.sh）**：读取**仓库根目录**的 `.env`
+- **Docker Compose 运行（docker compose up）**：读取 `docker/.env`（因为 `docker/docker-compose.yml` 使用了 `env_file: .env`）
+
+首次使用请将 `.env.example` 复制并重命名为 `.env`，然后根据需要修改配置（Docker 场景请放到 `docker/.env`）。
 
 ### 基础服务配置
 
@@ -73,6 +108,45 @@ REGISTER_BASE_URL=https://register.example.com
 # 建议修改为随机的长字符串以提高安全性
 SESSION_SECRET=1c3561585f573c24596d81af7dbc1c2a6e085378b9eb4a3fb4bdbd096dacf7b6
 ```
+
+### Session / 反向代理（生产推荐）
+
+```env
+# 生产环境建议使用 Redis 存储 session（Docker Compose 已内置 redis 服务）
+# 仅当你需要使用外部 Redis 时再改此值；默认（Docker 镜像内）为 redis://redis:6379
+REDIS_URL=redis://redis:6379
+
+# 如果你在 Nginx/Caddy/Traefik 等反向代理后面用 HTTPS 访问，请开启（否则 secure cookie 可能无法下发）
+TRUST_PROXY=true
+
+# cookie secure 开关（可选）
+# - 不设置：生产环境默认开启 secure cookie
+# - 设置为 false：允许纯 HTTP（不推荐生产，但某些内网场景需要）
+COOKIE_SECURE=true
+
+# session key 前缀（可选，多个环境共用同一个 Redis 时建议区分）
+SESSION_KEY_PREFIX=tavern-register:sess:
+```
+
+如果你使用 **Nginx / Caddy / Traefik / CDN 回源** 之类的反向代理，并且管理员后台出现：
+
+- 登录提示成功，但立刻又跳回 `/admin/login`
+- OAuth / 管理员登录状态无法保持
+
+通常需要同时满足下面两点：
+
+1. 在 `.env` 中设置 `TRUST_PROXY=true`
+2. 反向代理正确传递原始协议头（例如 `X-Forwarded-Proto=https`）
+
+以 **Nginx** 为例，至少应包含：
+
+```nginx
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+```
+
+否则在 `COOKIE_SECURE=true` 的生产环境下，Express 可能不会正确下发 session cookie，表现就是“登录成功但马上又回到登录页”。
 
 ### 管理员与安全配置（可选）
 
